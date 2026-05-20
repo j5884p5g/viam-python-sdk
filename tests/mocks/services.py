@@ -214,6 +214,8 @@ from viam.proto.app.data import (
     AddBinaryDataToDatasetByIDsResponse,
     AddBoundingBoxToImageByIDRequest,
     AddBoundingBoxToImageByIDResponse,
+    AddSequencesToDatasetRequest,
+    AddSequencesToDatasetResponse,
     AddTagsToBinaryDataByFilterRequest,
     AddTagsToBinaryDataByFilterResponse,
     AddTagsToBinaryDataByIDsRequest,
@@ -252,10 +254,15 @@ from viam.proto.app.data import (
     RemoveBinaryDataFromDatasetByIDsResponse,
     RemoveBoundingBoxFromImageByIDRequest,
     RemoveBoundingBoxFromImageByIDResponse,
+    RemoveSequencesFromDatasetRequest,
+    RemoveSequencesFromDatasetResponse,
     RemoveTagsFromBinaryDataByFilterRequest,
     RemoveTagsFromBinaryDataByFilterResponse,
     RemoveTagsFromBinaryDataByIDsRequest,
     RemoveTagsFromBinaryDataByIDsResponse,
+    Sequence as DataSequence,
+    SequencesByDatasetIDRequest,
+    SequencesByDatasetIDResponse,
     TabularData,
     TabularDataByFilterRequest,
     TabularDataByFilterResponse,
@@ -1081,6 +1088,32 @@ class MockData(UnimplementedDataServiceBase):
         self.removed_binary_data_ids = request.binary_data_ids
         self.dataset_id = request.dataset_id
         await stream.send_message(RemoveBinaryDataFromDatasetByIDsResponse())
+
+    async def AddSequencesToDataset(self, stream: Stream[AddSequencesToDatasetRequest, AddSequencesToDatasetResponse]) -> None:
+        request = await stream.recv_message()
+        assert request is not None
+        self.dataset_id = request.dataset_id
+        self.sequence_ids = list(request.sequence_ids)
+        await stream.send_message(AddSequencesToDatasetResponse())
+
+    async def RemoveSequencesFromDataset(
+        self, stream: Stream[RemoveSequencesFromDatasetRequest, RemoveSequencesFromDatasetResponse]
+    ) -> None:
+        request = await stream.recv_message()
+        assert request is not None
+        self.dataset_id = request.dataset_id
+        self.sequence_ids = list(request.sequence_ids)
+        await stream.send_message(RemoveSequencesFromDatasetResponse())
+
+    async def SequencesByDatasetID(self, stream: Stream[SequencesByDatasetIDRequest, SequencesByDatasetIDResponse]) -> None:
+        request = await stream.recv_message()
+        assert request is not None
+        self.dataset_id = request.dataset_id
+        self.page_token = request.page_token if request.page_token else None
+        self.page_size = request.page_size if request.page_size else None
+        # Return mock sequences - this can be enhanced based on test needs
+        sequences = [DataSequence(id="seq1", part_id="part1"), DataSequence(id="seq2", part_id="part2")]
+        await stream.send_message(SequencesByDatasetIDResponse(sequences=sequences, next_page_token="next_page"))
 
     async def TabularDataBySQL(self, stream: Stream[TabularDataBySQLRequest, TabularDataBySQLResponse]) -> None:
         request = await stream.recv_message()

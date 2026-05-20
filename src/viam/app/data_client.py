@@ -15,6 +15,7 @@ from viam.proto.app.data import (
     AddBinaryDataToDatasetByIDsRequest,
     AddBoundingBoxToImageByIDRequest,
     AddBoundingBoxToImageByIDResponse,
+    AddSequencesToDatasetRequest,
     AddTagsToBinaryDataByFilterRequest,
     AddTagsToBinaryDataByIDsRequest,
     BinaryData,
@@ -55,10 +56,13 @@ from viam.proto.app.data import (
     Order,
     RemoveBinaryDataFromDatasetByIDsRequest,
     RemoveBoundingBoxFromImageByIDRequest,
+    RemoveSequencesFromDatasetRequest,
     RemoveTagsFromBinaryDataByFilterRequest,
     RemoveTagsFromBinaryDataByFilterResponse,
     RemoveTagsFromBinaryDataByIDsRequest,
     RemoveTagsFromBinaryDataByIDsResponse,
+    SequencesByDatasetIDRequest,
+    SequencesByDatasetIDResponse,
     TabularDataByFilterRequest,
     TabularDataByFilterResponse,
     TabularDataByMQLRequest,
@@ -1606,6 +1610,99 @@ class DataClient:
             bin_ids = cast(List[BinaryID], binary_ids)
             request = RemoveBinaryDataFromDatasetByIDsRequest(binary_ids=bin_ids, dataset_id=dataset_id)
         await self._data_client.RemoveBinaryDataFromDatasetByIDs(request, metadata=self._metadata)
+
+    async def add_sequences_to_dataset(self, dataset_id: str, sequence_ids: List[str]) -> None:
+        """Add sequences to a dataset.
+
+        ::
+
+            await data_client.add_sequences_to_dataset(
+                dataset_id="<YOUR-DATASET-ID>",
+                sequence_ids=["<SEQUENCE-ID-1>", "<SEQUENCE-ID-2>"]
+            )
+
+        Args:
+            dataset_id (str): The ID of the dataset to add sequences to. To retrieve the dataset ID:
+
+                - Navigate to the **DATASETS** tab of the **DATA** page.
+                - Click on the dataset.
+                - Click the **...** menu.
+                - Select **Copy dataset ID**.
+            sequence_ids (List[str]): The IDs of the sequences to add to the dataset.
+
+        For more information, see `Data Client API <https://docs.viam.com/dev/reference/apis/data-client/#addsequencestodataset>`_.
+        """
+        request = AddSequencesToDatasetRequest(dataset_id=dataset_id, sequence_ids=sequence_ids)
+        await self._data_client.AddSequencesToDataset(request, metadata=self._metadata)
+
+    async def remove_sequences_from_dataset(self, dataset_id: str, sequence_ids: List[str]) -> None:
+        """Remove sequences from a dataset.
+
+        ::
+
+            await data_client.remove_sequences_from_dataset(
+                dataset_id="<YOUR-DATASET-ID>",
+                sequence_ids=["<SEQUENCE-ID-1>", "<SEQUENCE-ID-2>"]
+            )
+
+        Args:
+            dataset_id (str): The ID of the dataset to remove sequences from. To retrieve the dataset ID:
+
+                - Navigate to the **DATASETS** tab of the **DATA** page.
+                - Click on the dataset.
+                - Click the **...** menu.
+                - Select **Copy dataset ID**.
+            sequence_ids (List[str]): The IDs of the sequences to remove from the dataset.
+
+        For more information, see `Data Client API <https://docs.viam.com/dev/reference/apis/data-client/#removesequencesfromdataset>`_.
+        """
+        request = RemoveSequencesFromDatasetRequest(dataset_id=dataset_id, sequence_ids=sequence_ids)
+        await self._data_client.RemoveSequencesFromDataset(request, metadata=self._metadata)
+
+    async def sequences_by_dataset_id(
+        self, dataset_id: str, page_token: Optional[str] = None, page_size: Optional[int] = None
+    ) -> SequencesByDatasetIDResponse:
+        """Get sequences in a dataset by dataset ID.
+
+        ::
+
+            from viam.proto.app.data import Sequence
+
+            response = await data_client.sequences_by_dataset_id(
+                dataset_id="<YOUR-DATASET-ID>"
+            )
+
+            sequences = response.sequences
+            next_page_token = response.next_page_token
+
+            # Get next page
+            if next_page_token:
+                response = await data_client.sequences_by_dataset_id(
+                    dataset_id="<YOUR-DATASET-ID>",
+                    page_token=next_page_token
+                )
+
+        Args:
+            dataset_id (str): The ID of the dataset. To retrieve the dataset ID:
+
+                - Navigate to the **DATASETS** tab of the **DATA** page.
+                - Click on the dataset.
+                - Click the **...** menu.
+                - Select **Copy dataset ID**.
+            page_token (Optional[str]): Optional page token for pagination.
+            page_size (Optional[int]): Optional page size for pagination.
+
+        Returns:
+            SequencesByDatasetIDResponse: The response containing sequences and pagination token.
+
+        For more information, see `Data Client API <https://docs.viam.com/dev/reference/apis/data-client/#sequencesbydatasetid>`_.
+        """
+        request = SequencesByDatasetIDRequest(dataset_id=dataset_id)
+        if page_token is not None:
+            request.page_token = page_token
+        if page_size is not None:
+            request.page_size = page_size
+        return await self._data_client.SequencesByDatasetID(request, metadata=self._metadata)
 
     async def binary_data_capture_upload(
         self,

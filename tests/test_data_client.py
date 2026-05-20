@@ -503,6 +503,38 @@ class TestClient:
             assert service.removed_binary_data_ids == BINARY_DATA_IDS
             assert service.dataset_id == DATASET_ID
 
+    async def test_add_sequences_to_dataset(self, service: MockData):
+        async with ChannelFor([service]) as channel:
+            client = DataClient(channel, DATA_SERVICE_METADATA)
+            sequence_ids = ["seq1", "seq2", "seq3"]
+            await client.add_sequences_to_dataset(dataset_id=DATASET_ID, sequence_ids=sequence_ids)
+            assert service.dataset_id == DATASET_ID
+            assert service.sequence_ids == sequence_ids
+
+    async def test_remove_sequences_from_dataset(self, service: MockData):
+        async with ChannelFor([service]) as channel:
+            client = DataClient(channel, DATA_SERVICE_METADATA)
+            sequence_ids = ["seq1", "seq2", "seq3"]
+            await client.remove_sequences_from_dataset(dataset_id=DATASET_ID, sequence_ids=sequence_ids)
+            assert service.dataset_id == DATASET_ID
+            assert service.sequence_ids == sequence_ids
+
+    async def test_sequences_by_dataset_id(self, service: MockData):
+        async with ChannelFor([service]) as channel:
+            client = DataClient(channel, DATA_SERVICE_METADATA)
+            response = await client.sequences_by_dataset_id(dataset_id=DATASET_ID)
+            assert service.dataset_id == DATASET_ID
+            assert len(response.sequences) == 2
+            assert response.sequences[0].id == "seq1"
+            assert response.sequences[1].id == "seq2"
+            assert response.next_page_token == "next_page"
+            
+            # Test with pagination parameters
+            response = await client.sequences_by_dataset_id(dataset_id=DATASET_ID, page_token="token", page_size=10)
+            assert service.dataset_id == DATASET_ID
+            assert service.page_token == "token"
+            assert service.page_size == 10
+
     async def test_create_index(self, service: MockData):
         async with ChannelFor([service]) as channel:
             client = DataClient(channel, DATA_SERVICE_METADATA)
