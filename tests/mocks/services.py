@@ -260,7 +260,6 @@ from viam.proto.app.data import (
     RemoveTagsFromBinaryDataByFilterResponse,
     RemoveTagsFromBinaryDataByIDsRequest,
     RemoveTagsFromBinaryDataByIDsResponse,
-    Sequence as DataSequence,
     SequencesByDatasetIDRequest,
     SequencesByDatasetIDResponse,
     TabularData,
@@ -275,6 +274,9 @@ from viam.proto.app.data import (
     UnimplementedDataServiceBase,
     UpdateBoundingBoxRequest,
     UpdateBoundingBoxResponse,
+)
+from viam.proto.app.data import (
+    Sequence as DataSequence,
 )
 from viam.proto.app.datapipelines import (
     CreateDataPipelineRequest,

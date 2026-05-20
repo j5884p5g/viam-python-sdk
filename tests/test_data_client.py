@@ -528,7 +528,7 @@ class TestClient:
             assert response.sequences[0].id == "seq1"
             assert response.sequences[1].id == "seq2"
             assert response.next_page_token == "next_page"
-            
+
             # Test with pagination parameters
             response = await client.sequences_by_dataset_id(dataset_id=DATASET_ID, page_token="token", page_size=10)
             assert service.dataset_id == DATASET_ID
