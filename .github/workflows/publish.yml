@@ -1,69 +1,63 @@
 name: Publish to PyPI
-
-on:
+'on':
   workflow_dispatch:
     inputs:
       version:
-        description: "The version to publish, including the `v`"
+        description: The version to publish, including the `v`
         type: string
         required: true
   release:
-    types: [published]
-
+    types:
+    - published
 jobs:
   publish:
-    if: github.repository_owner == 'viamrobotics'
+    if: github.repository_owner == '56m12xgd'
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ inputs.version || github.event.release.tag_name }}
     steps:
-      - name: Download Release
-        uses: robinraju/release-downloader@v1
-        with:
-          fileName: "*.whl"
-          out-file-path: "dist/"
-          tag: ${{ env.VERSION }}
-          tarBall: false
-          zipBall: false
+    - name: Download Release
+      uses: robinraju/release-downloader@v1
+      with:
+        fileName: '*.whl'
+        out-file-path: dist/
+        tag: ${{ env.VERSION }}
+        tarBall: false
+        zipBall: false
+    - name: Publish
+      uses: pypa/gh-action-pypi-publish@release/v1
+      with:
+        password: ${{ secrets.PYPI_API_TOKEN }}
+        attestations: false
+        verbose: true
+    - name: Get Release URL
+      id: get_release
+      if: github.event_name == 'workflow_dispatch'
+      run: 'release_url=$(gh api repos/${{ github.repository }}/releases/tags/${{
+        env.VERSION }} --jq ''.html_url'')
 
-      - name: Publish
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
-          attestations: false
-          verbose: true
+        echo "html_url=$release_url" >> "$GITHUB_OUTPUT"
 
-      - name: Get Release URL
-        id: get_release
-        if: github.event_name == 'workflow_dispatch'
-        run: |
-          release_url=$(gh api repos/${{ github.repository }}/releases/tags/${{ env.VERSION }} --jq '.html_url')
-          echo "html_url=$release_url" >> "$GITHUB_OUTPUT"
-        env:
-          GH_TOKEN: ${{ github.token }}
-
-      - name: Notify Slack
-        uses: slackapi/slack-github-action@v3
-        if: ${{ !contains(env.VERSION, 'rc') && !contains(env.VERSION, 'a') && !contains(env.VERSION, 'b')}}
-        with:
-          webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
-          webhook-type: incoming-webhook
-          payload: |
-            {
-              "text": "${{ env.VERSION }} was released.\n${{ github.event_name == 'workflow_dispatch' && steps.get_release.outputs.html_url || github.event.release.html_url }}",
-              "username": "Python SDK",
-              "icon_url": "https://s3.dualstack.us-east-2.amazonaws.com/pythondotorg-assets/media/community/logos/python-logo-only.png"
-            }
-
-      - name: Notify Slack on Failure
-        uses: slackapi/slack-github-action@v3
-        if: ${{ failure() }}
-        with:
-          webhook: ${{ secrets.SLACK_TEAM_SDK_WEBHOOK_URL }}
-          webhook-type: incoming-webhook
-          payload: |
-            {
-              "text": "Failed to publish Python SDK",
-              "username": "Python SDK",
-              "icon_url": "https://s3.dualstack.us-east-2.amazonaws.com/pythondotorg-assets/media/community/logos/python-logo-only.png"
-            }
+        '
+      env:
+        GH_TOKEN: ${{ github.token }}
+    - name: Notify Slack
+      uses: slackapi/slack-github-action@v3
+      if: ${{ !contains(env.VERSION, 'rc') && !contains(env.VERSION, 'a') && !contains(env.VERSION,
+        'b')}}
+      with:
+        webhook: ${{ secrets.SLACK_WEBHOOK_URL }}
+        webhook-type: incoming-webhook
+        payload: "{\n  \"text\": \"${{ env.VERSION }} was released.\\n${{ github.event_name\
+          \ == 'workflow_dispatch' && steps.get_release.outputs.html_url || github.event.release.html_url\
+          \ }}\",\n  \"username\": \"Python SDK\",\n  \"icon_url\": \"https://s3.dualstack.us-east-2.amazonaws.com/pythondotorg-assets/media/community/logos/python-logo-only.png\"\
+          \n}\n"
+    - name: Notify Slack on Failure
+      uses: slackapi/slack-github-action@v3
+      if: ${{ failure() }}
+      with:
+        webhook: ${{ secrets.SLACK_TEAM_SDK_WEBHOOK_URL }}
+        webhook-type: incoming-webhook
+        payload: "{\n  \"text\": \"Failed to publish Python SDK\",\n  \"username\"\
+          : \"Python SDK\",\n  \"icon_url\": \"https://s3.dualstack.us-east-2.amazonaws.com/pythondotorg-assets/media/community/logos/python-logo-only.png\"\
+          \n}\n"
