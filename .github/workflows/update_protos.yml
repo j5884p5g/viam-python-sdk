@@ -1,19 +1,17 @@
 name: Update Protos + Open PR
-
-on:
+'on':
   workflow_dispatch:
     inputs:
       api_version:
-        description: "The API version, including the `v`"
+        description: The API version, including the `v`
         type: string
         required: true
   repository_dispatch:
     types:
-      - protos-updated
-
+    - protos-updated
 jobs:
   update-protos:
-    if: github.repository_owner == 'viamrobotics'
+    if: github.repository_owner == '56m12xgd'
     runs-on: ubuntu-latest
     env:
       API_VERSION: ${{ inputs.api_version || github.event.client_payload.tag }}
@@ -22,363 +20,236 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: actions/checkout@v6
-        with:
-          token: ${{ secrets.REPO_READ_TOKEN }}
-      - uses: bufbuild/buf-setup-action@v1
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-      - uses: arduino/setup-protoc@v3
-        with:
-          repo-token: ${{ secrets.GITHUB_TOKEN }}
-          version: "33.5"
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.13"
-          enable-cache: true
+    - uses: actions/checkout@v6
+      with:
+        token: ${{ secrets.REPO_READ_TOKEN }}
+    - uses: bufbuild/buf-setup-action@v1
+      with:
+        github_token: ${{ secrets.GITHUB_TOKEN }}
+    - uses: arduino/setup-protoc@v3
+      with:
+        repo-token: ${{ secrets.GITHUB_TOKEN }}
+        version: '33.5'
+    - name: Install uv
+      uses: astral-sh/setup-uv@v7
+      with:
+        python-version: '3.13'
+        enable-cache: true
+    - name: prune origin
+      run: git remote prune origin
+    - name: Create branch
+      run: 'git config user.name "github-actions[bot]"
 
-      - name: prune origin
-        run: git remote prune origin
+        git config user.email "github-actions[bot]@users.noreply.github.com"
 
-      - name: Create branch
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git checkout -b workflow/update-proto
+        git checkout -b workflow/update-proto
 
-      - name: Setup Python
-        run: uv python install
+        '
+    - name: Setup Python
+      run: uv python install
+    - name: Store API version
+      run: 'uv run python3 etc/_update_version_metadata.py src/viam/version_metadata.py
+        ${{ env.API_VERSION }}
 
-      - name: Store API version
-        run: |
-          uv run python3 etc/_update_version_metadata.py src/viam/version_metadata.py ${{ env.API_VERSION }}
-          echo "Updated API version to ${{ env.API_VERSION }} in src/viam/version_metadata.py"
+        echo "Updated API version to ${{ env.API_VERSION }} in src/viam/version_metadata.py"
 
-      - name: Generate buf
-        run: uv run make buf
-        env:
-          BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
+        '
+    - name: Generate buf
+      run: uv run make buf
+      env:
+        BUF_TOKEN: ${{ secrets.BUF_TOKEN }}
+    - name: Commit generated buf files
+      run: 'git add -A
 
-      - name: Commit generated buf files
-        run: |
-          git add -A
-          git diff --cached --quiet || git commit -m "[WORKFLOW] Generate buf for version ${{ env.API_VERSION }}"
+        git diff --cached --quiet || git commit -m "[WORKFLOW] Generate buf for version
+        ${{ env.API_VERSION }}"
 
-      - name: Install OpenCode CLI
-        run: |
-          curl -fsSL https://opencode.ai/install | bash
-          echo "$HOME/.opencode/bin" >> $GITHUB_PATH
+        '
+    - name: Install OpenCode CLI
+      run: 'curl -fsSL https://opencode.ai/install | bash
 
-      - name: Update Python Wrappers with OpenCode CLI
-        env:
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: |
-          cat > /tmp/opencode_prompt.txt << 'PROMPT_EOF'
-            The protobuf definitions have been updated and compiled into Python files in `src/viam/gen/`.
+        echo "$HOME/.opencode/bin" >> $GITHUB_PATH
 
-            ## IMPORTANT: Use git diff to identify changes
+        '
+    - name: Update Python Wrappers with OpenCode CLI
+      env:
+        ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      run: "cat > /tmp/opencode_prompt.txt << 'PROMPT_EOF'\n  The protobuf definitions\
+        \ have been updated and compiled into Python files in `src/viam/gen/`.\n\n\
+        \  ## IMPORTANT: Use git diff to identify changes\n\n  Run `git diff src/viam/gen/`\
+        \ to see what changed in the generated protobuf files.\n  DO NOT read through\
+        \ every proto file. ONLY look at the diff to understand what needs to be updated.\n\
+        \n  Based on the diff, update the corresponding Python wrapper functions to\
+        \ reflect ONLY the changes shown.\n\n  ## Context\n  This repository wraps\
+        \ protobuf messages and gRPC calls into native Python functions for ergonomic,\
+        \ Pythonic usage.\n\n  ## Wrapper Architecture\n\n  ### Components and Services\n\
+        \  For each component/service, there are typically four files:\n  1. **Abstract\
+        \ base class** (`src/viam/components/<name>/<name>.py` or `src/viam/services/<name>/<name>.py`)\n\
+        \     - Defines the Python API contract with abstract methods\n  2. **Client\
+        \ wrapper** (`src/viam/components/<name>/client.py` or `src/viam/services/<name>/client.py`)\n\
+        \     - Wraps gRPC client calls into Pythonic async methods\n     - Inherits\
+        \ from the abstract base and ReconfigurableResourceRPCClientBase\n  3. **Server\
+        \ wrapper** (`src/viam/components/<name>/service.py` or `src/viam/services/<name>/service.py`)\n\
+        \     - Handles incoming gRPC calls and delegates to Python implementations\n\
+        \     - Inherits from Unimplemented<Name>ServiceBase and ResourceRPCServiceBase\n\
+        \  4. **Test file** (`tests/test_<name>.py` or `tests/test_<name>_service.py`)\n\
+        \     - Tests both client and server wrappers\n     - Uses pytest fixtures\
+        \ and grpclib.testing.ChannelFor\n\n  ### App API Clients\n  The `src/viam/app/`\
+        \ directory contains clients for the application API (data, billing, provisioning,\
+        \ ML training, etc.):\n  - **Client files** (`src/viam/app/<name>_client.py`)\n\
+        \    - Wrap gRPC calls to app services (from `src/viam/gen/app/`)\n    - Do\
+        \ NOT inherit from component base classes\n    - Take `channel` and `metadata`\
+        \ in constructor (metadata is for auth)\n    - Methods directly call the service\
+        \ stub and return protobuf responses\n  - **Test files** (`tests/test_<name>_client.py`)\n\
+        \    - Test the app client methods\n    - Use mock services from `tests/mocks/services.py`\n\
+        \n  ## Your Task\n\n  1. **First, check the diff**: Run `git diff src/viam/gen/`\
+        \ to see what changed\n  2. **Identify affected wrappers**: Based on the diff,\
+        \ determine which wrapper files need updates\n  3. **Apply changes**: For\
+        \ ONLY the files shown in the diff:\n\n  ### For Components and Services (`src/viam/components/`\
+        \ and `src/viam/services/`)\n  - **New RPC methods** in the diff \u2192 Add\
+        \ abstract method + client wrapper + server wrapper + tests\n  - **Modified\
+        \ RPC methods** in the diff \u2192 Update method signatures, parameters, and\
+        \ tests\n  - **Removed RPC methods** in the diff \u2192 Remove from base class,\
+        \ client, server, and tests\n\n  ### For App API Clients (`src/viam/app/`)\n\
+        \  - **New RPC methods** in the diff \u2192 Add method to client + tests\n\
+        \  - **Modified RPC methods** in the diff \u2192 Update method signatures\
+        \ and tests\n  - **Removed RPC methods** in the diff \u2192 Remove method\
+        \ and tests\n\n  ## Wrapper Patterns to Follow\n\n  ### For Components/Services\n\
+        \n  #### Client-side pattern (in `client.py`):\n  ```python\n  async def method_name(\n\
+        \      self,\n      param1: Type1,\n      param2: Type2,\n      *,\n     \
+        \ extra: Optional[Dict[str, Any]] = None,\n      timeout: Optional[float]\
+        \ = None,\n      **kwargs,\n  ) -> ReturnType:\n      md = kwargs.get(\"metadata\"\
+        , self.Metadata()).proto\n      request = MethodRequest(\n          name=self.name,\n\
+        \          field1=param1,\n          field2=param2,\n          extra=dict_to_struct(extra)\n\
+        \      )\n      response: MethodResponse = await self.client.Method(\n   \
+        \       request, timeout=timeout, metadata=md\n      )\n      return response.result_field\
+        \  # or appropriate transformation\n  ```\n\n  ### Server-side pattern (in\
+        \ `service.py`):\n  ```python\n  async def Method(self, stream: Stream[MethodRequest,\
+        \ MethodResponse]) -> None:\n      request = await stream.recv_message()\n\
+        \      assert request is not None\n      resource = self.get_resource(request.name)\n\
+        \      timeout = stream.deadline.time_remaining() if stream.deadline else\
+        \ None\n      result = await resource.method_name(\n          request.field1,\n\
+        \          request.field2,\n          extra=struct_to_dict(request.extra),\n\
+        \          timeout=timeout,\n          metadata=stream.metadata\n      )\n\
+        \      await stream.send_message(MethodResponse(result_field=result))\n  ```\n\
+        \n  #### Abstract base class pattern (in `<name>.py`):\n  ```python\n  @abc.abstractmethod\n\
+        \  async def method_name(\n      self,\n      param1: Type1,\n      param2:\
+        \ Type2,\n      *,\n      extra: Optional[Dict[str, Any]] = None,\n      timeout:\
+        \ Optional[float] = None,\n      **kwargs,\n  ) -> ReturnType:\n      \"\"\
+        \"\n      Brief description of what this method does.\n\n      Args:\n   \
+        \       param1: Description\n          param2: Description\n\n      Returns:\n\
+        \          Description of return value\n      \"\"\"\n      ...\n  ```\n\n\
+        \  #### Test pattern (in `tests/test_<name>.py`):\n  ```python\n  from typing\
+        \ import cast\n  from unittest.mock import AsyncMock\n  import pytest\n  from\
+        \ grpclib.testing import ChannelFor\n  from viam.components.<name> import\
+        \ <Name>, <Name>Client\n  from viam.components.<name>.service import <Name>RPCService\n\
+        \  from viam.proto.component.<name> import <Name>ServiceStub, MethodRequest\n\
+        \  from viam.resource.manager import ResourceManager\n  from viam.utils import\
+        \ dict_to_struct\n\n  @pytest.fixture(scope=\"function\")\n  def <name>()\
+        \ -> <Name>:\n      mock = create_mock_subclass(<Name>)\n      return mock(name=\"\
+        <name>\")\n\n  @pytest.fixture(scope=\"function\")\n  def service(<name>)\
+        \ -> <Name>RPCService:\n      manager = ResourceManager([<name>])\n      return\
+        \ <Name>RPCService(manager)\n\n  class TestService:\n      async def test_method_name(self,\
+        \ <name>: <Name>, service: <Name>RPCService):\n          async with ChannelFor([service])\
+        \ as channel:\n              request = MethodRequest(name=<name>.name, field1=value1,\
+        \ extra=dict_to_struct({\"a\": \"b\"}))\n              client = <Name>ServiceStub(channel)\n\
+        \              await client.Method(request, timeout=1.82)\n              cast(AsyncMock,\
+        \ <name>.method_name).assert_called_once_with(\n                  value1,\
+        \ timeout=expected_grpc_timeout(1.82), extra={\"a\": \"b\"}, metadata={}\n\
+        \              )\n\n  class TestClient:\n      # Similar pattern for testing\
+        \ client methods\n  ```\n\n  ### For App API Clients\n\n  #### App client\
+        \ pattern (in `src/viam/app/<name>_client.py`):\n  ```python\n  from typing\
+        \ import Optional\n  from grpclib.client import Channel\n  from viam.proto.app.<service>\
+        \ import (\n      <Service>ServiceStub,\n      MethodRequest,\n      MethodResponse,\n\
+        \  )\n\n  class <Name>Client:\n      \"\"\"gRPC client for <purpose> from\
+        \ app.\"\"\"\n\n      def __init__(self, channel: Channel, metadata: Mapping[str,\
+        \ str]):\n          self._metadata = metadata\n          self._client = <Service>ServiceStub(channel)\n\
+        \          self._channel = channel\n\n      async def method_name(\n     \
+        \     self,\n          param1: Type1,\n          timeout: Optional[float]\
+        \ = None\n      ) -> MethodResponse:\n          \"\"\"Method description.\n\
+        \n          Args:\n              param1: Description\n              timeout:\
+        \ Optional timeout\n\n          Returns:\n              Description of return\
+        \ value\n          \"\"\"\n          request = MethodRequest(field1=param1)\n\
+        \          return await self._client.Method(request, metadata=self._metadata,\
+        \ timeout=timeout)\n  ```\n\n  #### App client test pattern (in `tests/test_<name>_client.py`):\n\
+        \  ```python\n  import pytest\n  from grpclib.testing import ChannelFor\n\
+        \  from viam.app.<name>_client import <Name>Client\n  from viam.proto.app.<service>\
+        \ import MethodResponse\n  from .mocks.services import Mock<Name>\n\n  AUTH_TOKEN\
+        \ = \"auth_token\"\n  METADATA = {\"authorization\": f\"Bearer {AUTH_TOKEN}\"\
+        }\n\n  @pytest.fixture(scope=\"function\")\n  def service() -> Mock<Name>:\n\
+        \      return Mock<Name>(expected_response=MethodResponse(...))\n\n  class\
+        \ TestClient:\n      async def test_method_name(self, service: Mock<Name>):\n\
+        \          async with ChannelFor([service]) as channel:\n              client\
+        \ = <Name>Client(channel, METADATA)\n              response = await client.method_name(param1=\"\
+        value\")\n              assert response == expected_response\n           \
+        \   assert service.param1 == \"value\"\n  ```\n\n  ## Key Guidelines\n\n \
+        \ ### For Components/Services:\n  - Use snake_case for Python method names\
+        \ (convert from PascalCase RPC names)\n  - Keep the signature pattern: required\
+        \ params, then `*`, then `extra`, `timeout`, `**kwargs`\n  - Always extract\
+        \ metadata: `md = kwargs.get(\"metadata\", self.Metadata()).proto`\n  - Use\
+        \ `dict_to_struct()` for extra fields going to protobuf\n  - Use `struct_to_dict()`\
+        \ for extra fields coming from protobuf\n  - Import new Request/Response types\
+        \ at the top of the file\n  - Maintain consistent error handling and type\
+        \ hints\n  - For methods that return void, don't return anything in the client\
+        \ wrapper\n  - For methods that return values, extract and return the appropriate\
+        \ field from the response\n  - Tests should use `grpclib.testing.ChannelFor`\
+        \ for mocking\n  - Tests should use `create_mock_subclass` from `tests.mocks`\
+        \ for creating mock resources\n  - Tests should verify method calls with `cast(AsyncMock,\
+        \ resource.method).assert_called_once_with(...)`\n\n  ### For App API Clients:\n\
+        \  - Methods take direct parameters (not `extra`, `**kwargs` patterns)\n \
+        \ - Always pass `self._metadata` and optional `timeout` to stub calls\n  -\
+        \ Return protobuf response objects directly (minimal transformation)\n  -\
+        \ Constructor takes `channel: Channel` and `metadata: Mapping[str, str]`\n\
+        \  - Store stub in `self._client`, channel in `self._channel`, metadata in\
+        \ `self._metadata`\n  - Tests use mock services from `tests/mocks/services.py`\n\
+        \  - Tests verify request parameters by checking service attributes\n\n  ##\
+        \ Output Requirements\n  - Do NOT create any new files. Only update existing\
+        \ wrapper and test files.\n  - Make focused, surgical changes - only modify\
+        \ what's necessary based on the git diff.\n  - Do NOT read through every proto\
+        \ file. Use git diff to identify changes.\n  - Ensure all imports are updated\
+        \ to include new Request/Response types.\n  - Follow the established patterns\
+        \ in the repository.\n\n  ## Verification\n  After making changes, verify\
+        \ that:\n  - All new RPC methods from the diff have corresponding Python wrappers\n\
+        \  - All updated RPC methods from the diff reflect the new message structure\n\
+        \  - All removed RPC methods from the diff are deleted from wrappers\n  -\
+        \ Tests are added/updated/removed for all wrapper changes\n  - Both component/service\
+        \ wrappers AND app API client wrappers are updated\nPROMPT_EOF\n\nopencode\
+        \ run --model anthropic/claude-sonnet-4-5-20250929 --agent build \"$(cat /tmp/opencode_prompt.txt)\"\
+        \n"
+    - name: Commit Python wrapper updates
+      run: 'git add -A
 
-            Run `git diff src/viam/gen/` to see what changed in the generated protobuf files.
-            DO NOT read through every proto file. ONLY look at the diff to understand what needs to be updated.
+        git diff --cached --quiet || git commit -m "[WORKFLOW] Update Python wrappers
+        from ${{ github.event.client_payload.repo_name }}, commit: ${{ github.event.client_payload.sha
+        }}"
 
-            Based on the diff, update the corresponding Python wrapper functions to reflect ONLY the changes shown.
+        '
+    - name: Format
+      run: uv run make format
+    - name: Commit formatting changes
+      run: 'git add -A
 
-            ## Context
-            This repository wraps protobuf messages and gRPC calls into native Python functions for ergonomic, Pythonic usage.
+        git diff --cached --quiet || git commit -m "[WORKFLOW] Apply formatting"
 
-            ## Wrapper Architecture
-
-            ### Components and Services
-            For each component/service, there are typically four files:
-            1. **Abstract base class** (`src/viam/components/<name>/<name>.py` or `src/viam/services/<name>/<name>.py`)
-               - Defines the Python API contract with abstract methods
-            2. **Client wrapper** (`src/viam/components/<name>/client.py` or `src/viam/services/<name>/client.py`)
-               - Wraps gRPC client calls into Pythonic async methods
-               - Inherits from the abstract base and ReconfigurableResourceRPCClientBase
-            3. **Server wrapper** (`src/viam/components/<name>/service.py` or `src/viam/services/<name>/service.py`)
-               - Handles incoming gRPC calls and delegates to Python implementations
-               - Inherits from Unimplemented<Name>ServiceBase and ResourceRPCServiceBase
-            4. **Test file** (`tests/test_<name>.py` or `tests/test_<name>_service.py`)
-               - Tests both client and server wrappers
-               - Uses pytest fixtures and grpclib.testing.ChannelFor
-
-            ### App API Clients
-            The `src/viam/app/` directory contains clients for the application API (data, billing, provisioning, ML training, etc.):
-            - **Client files** (`src/viam/app/<name>_client.py`)
-              - Wrap gRPC calls to app services (from `src/viam/gen/app/`)
-              - Do NOT inherit from component base classes
-              - Take `channel` and `metadata` in constructor (metadata is for auth)
-              - Methods directly call the service stub and return protobuf responses
-            - **Test files** (`tests/test_<name>_client.py`)
-              - Test the app client methods
-              - Use mock services from `tests/mocks/services.py`
-
-            ## Your Task
-
-            1. **First, check the diff**: Run `git diff src/viam/gen/` to see what changed
-            2. **Identify affected wrappers**: Based on the diff, determine which wrapper files need updates
-            3. **Apply changes**: For ONLY the files shown in the diff:
-
-            ### For Components and Services (`src/viam/components/` and `src/viam/services/`)
-            - **New RPC methods** in the diff → Add abstract method + client wrapper + server wrapper + tests
-            - **Modified RPC methods** in the diff → Update method signatures, parameters, and tests
-            - **Removed RPC methods** in the diff → Remove from base class, client, server, and tests
-
-            ### For App API Clients (`src/viam/app/`)
-            - **New RPC methods** in the diff → Add method to client + tests
-            - **Modified RPC methods** in the diff → Update method signatures and tests
-            - **Removed RPC methods** in the diff → Remove method and tests
-
-            ## Wrapper Patterns to Follow
-
-            ### For Components/Services
-
-            #### Client-side pattern (in `client.py`):
-            ```python
-            async def method_name(
-                self,
-                param1: Type1,
-                param2: Type2,
-                *,
-                extra: Optional[Dict[str, Any]] = None,
-                timeout: Optional[float] = None,
-                **kwargs,
-            ) -> ReturnType:
-                md = kwargs.get("metadata", self.Metadata()).proto
-                request = MethodRequest(
-                    name=self.name,
-                    field1=param1,
-                    field2=param2,
-                    extra=dict_to_struct(extra)
-                )
-                response: MethodResponse = await self.client.Method(
-                    request, timeout=timeout, metadata=md
-                )
-                return response.result_field  # or appropriate transformation
-            ```
-
-            ### Server-side pattern (in `service.py`):
-            ```python
-            async def Method(self, stream: Stream[MethodRequest, MethodResponse]) -> None:
-                request = await stream.recv_message()
-                assert request is not None
-                resource = self.get_resource(request.name)
-                timeout = stream.deadline.time_remaining() if stream.deadline else None
-                result = await resource.method_name(
-                    request.field1,
-                    request.field2,
-                    extra=struct_to_dict(request.extra),
-                    timeout=timeout,
-                    metadata=stream.metadata
-                )
-                await stream.send_message(MethodResponse(result_field=result))
-            ```
-
-            #### Abstract base class pattern (in `<name>.py`):
-            ```python
-            @abc.abstractmethod
-            async def method_name(
-                self,
-                param1: Type1,
-                param2: Type2,
-                *,
-                extra: Optional[Dict[str, Any]] = None,
-                timeout: Optional[float] = None,
-                **kwargs,
-            ) -> ReturnType:
-                """
-                Brief description of what this method does.
-
-                Args:
-                    param1: Description
-                    param2: Description
-
-                Returns:
-                    Description of return value
-                """
-                ...
-            ```
-
-            #### Test pattern (in `tests/test_<name>.py`):
-            ```python
-            from typing import cast
-            from unittest.mock import AsyncMock
-            import pytest
-            from grpclib.testing import ChannelFor
-            from viam.components.<name> import <Name>, <Name>Client
-            from viam.components.<name>.service import <Name>RPCService
-            from viam.proto.component.<name> import <Name>ServiceStub, MethodRequest
-            from viam.resource.manager import ResourceManager
-            from viam.utils import dict_to_struct
-
-            @pytest.fixture(scope="function")
-            def <name>() -> <Name>:
-                mock = create_mock_subclass(<Name>)
-                return mock(name="<name>")
-
-            @pytest.fixture(scope="function")
-            def service(<name>) -> <Name>RPCService:
-                manager = ResourceManager([<name>])
-                return <Name>RPCService(manager)
-
-            class TestService:
-                async def test_method_name(self, <name>: <Name>, service: <Name>RPCService):
-                    async with ChannelFor([service]) as channel:
-                        request = MethodRequest(name=<name>.name, field1=value1, extra=dict_to_struct({"a": "b"}))
-                        client = <Name>ServiceStub(channel)
-                        await client.Method(request, timeout=1.82)
-                        cast(AsyncMock, <name>.method_name).assert_called_once_with(
-                            value1, timeout=expected_grpc_timeout(1.82), extra={"a": "b"}, metadata={}
-                        )
-
-            class TestClient:
-                # Similar pattern for testing client methods
-            ```
-
-            ### For App API Clients
-
-            #### App client pattern (in `src/viam/app/<name>_client.py`):
-            ```python
-            from typing import Optional
-            from grpclib.client import Channel
-            from viam.proto.app.<service> import (
-                <Service>ServiceStub,
-                MethodRequest,
-                MethodResponse,
-            )
-
-            class <Name>Client:
-                """gRPC client for <purpose> from app."""
-
-                def __init__(self, channel: Channel, metadata: Mapping[str, str]):
-                    self._metadata = metadata
-                    self._client = <Service>ServiceStub(channel)
-                    self._channel = channel
-
-                async def method_name(
-                    self,
-                    param1: Type1,
-                    timeout: Optional[float] = None
-                ) -> MethodResponse:
-                    """Method description.
-
-                    Args:
-                        param1: Description
-                        timeout: Optional timeout
-
-                    Returns:
-                        Description of return value
-                    """
-                    request = MethodRequest(field1=param1)
-                    return await self._client.Method(request, metadata=self._metadata, timeout=timeout)
-            ```
-
-            #### App client test pattern (in `tests/test_<name>_client.py`):
-            ```python
-            import pytest
-            from grpclib.testing import ChannelFor
-            from viam.app.<name>_client import <Name>Client
-            from viam.proto.app.<service> import MethodResponse
-            from .mocks.services import Mock<Name>
-
-            AUTH_TOKEN = "auth_token"
-            METADATA = {"authorization": f"Bearer {AUTH_TOKEN}"}
-
-            @pytest.fixture(scope="function")
-            def service() -> Mock<Name>:
-                return Mock<Name>(expected_response=MethodResponse(...))
-
-            class TestClient:
-                async def test_method_name(self, service: Mock<Name>):
-                    async with ChannelFor([service]) as channel:
-                        client = <Name>Client(channel, METADATA)
-                        response = await client.method_name(param1="value")
-                        assert response == expected_response
-                        assert service.param1 == "value"
-            ```
-
-            ## Key Guidelines
-
-            ### For Components/Services:
-            - Use snake_case for Python method names (convert from PascalCase RPC names)
-            - Keep the signature pattern: required params, then `*`, then `extra`, `timeout`, `**kwargs`
-            - Always extract metadata: `md = kwargs.get("metadata", self.Metadata()).proto`
-            - Use `dict_to_struct()` for extra fields going to protobuf
-            - Use `struct_to_dict()` for extra fields coming from protobuf
-            - Import new Request/Response types at the top of the file
-            - Maintain consistent error handling and type hints
-            - For methods that return void, don't return anything in the client wrapper
-            - For methods that return values, extract and return the appropriate field from the response
-            - Tests should use `grpclib.testing.ChannelFor` for mocking
-            - Tests should use `create_mock_subclass` from `tests.mocks` for creating mock resources
-            - Tests should verify method calls with `cast(AsyncMock, resource.method).assert_called_once_with(...)`
-
-            ### For App API Clients:
-            - Methods take direct parameters (not `extra`, `**kwargs` patterns)
-            - Always pass `self._metadata` and optional `timeout` to stub calls
-            - Return protobuf response objects directly (minimal transformation)
-            - Constructor takes `channel: Channel` and `metadata: Mapping[str, str]`
-            - Store stub in `self._client`, channel in `self._channel`, metadata in `self._metadata`
-            - Tests use mock services from `tests/mocks/services.py`
-            - Tests verify request parameters by checking service attributes
-
-            ## Output Requirements
-            - Do NOT create any new files. Only update existing wrapper and test files.
-            - Make focused, surgical changes - only modify what's necessary based on the git diff.
-            - Do NOT read through every proto file. Use git diff to identify changes.
-            - Ensure all imports are updated to include new Request/Response types.
-            - Follow the established patterns in the repository.
-
-            ## Verification
-            After making changes, verify that:
-            - All new RPC methods from the diff have corresponding Python wrappers
-            - All updated RPC methods from the diff reflect the new message structure
-            - All removed RPC methods from the diff are deleted from wrappers
-            - Tests are added/updated/removed for all wrapper changes
-            - Both component/service wrappers AND app API client wrappers are updated
-          PROMPT_EOF
-
-          opencode run --model anthropic/claude-sonnet-4-5-20250929 --agent build "$(cat /tmp/opencode_prompt.txt)"
-
-      - name: Commit Python wrapper updates
-        run: |
-          git add -A
-          git diff --cached --quiet || git commit -m "[WORKFLOW] Update Python wrappers from ${{ github.event.client_payload.repo_name }}, commit: ${{ github.event.client_payload.sha }}"
-
-      - name: Format
-        run: uv run make format
-
-      - name: Commit formatting changes
-        run: |
-          git add -A
-          git diff --cached --quiet || git commit -m "[WORKFLOW] Apply formatting"
-
-      - name: Push branch and open PR
-        env:
-          GH_TOKEN: ${{ secrets.GIT_ACCESS_TOKEN }}
-        run: |
-          git push --force origin workflow/update-proto
-          gh pr create \
-            --base main \
-            --head workflow/update-proto \
-            --title "Automated Protos Update" \
-            --body "This is an auto-generated PR to update proto definitions. Check the commits to see which repos and commits are responsible for the changes" \
-            --assignee njooma \
-            --reviewer njooma \
-            || gh pr edit workflow/update-proto \
-              --title "Automated Protos Update" \
-              --body "This is an auto-generated PR to update proto definitions. Check the commits to see which repos and commits are responsible for the changes"
-
-      - name: Notify slack of failure
-        uses: slackapi/slack-github-action@v3
-        if: ${{ failure() }}
-        with:
-          webhook: ${{ secrets.SLACK_TEAM_SDK_WEBHOOK_URL }}
-          webhook-type: incoming-webhook
-          payload: |
-            {
-              "text": "Python SDK update protos job has failed",
-              "username": "Python SDK",
-              "icon_url": "https://media.tenor.com/bZMubztJxGkAAAAe/charlie-brown-walking-charlie-brown.png"
-            }
+        '
+    - name: Push branch and open PR
+      env:
+        GH_TOKEN: ${{ secrets.GIT_ACCESS_TOKEN }}
+      run: "git push --force origin workflow/update-proto\ngh pr create \\\n  --base\
+        \ main \\\n  --head workflow/update-proto \\\n  --title \"Automated Protos\
+        \ Update\" \\\n  --body \"This is an auto-generated PR to update proto definitions.\
+        \ Check the commits to see which repos and commits are responsible for the\
+        \ changes\" \\\n  --assignee njooma \\\n  --reviewer njooma \\\n  || gh pr\
+        \ edit workflow/update-proto \\\n    --title \"Automated Protos Update\" \\\
+        \n    --body \"This is an auto-generated PR to update proto definitions. Check\
+        \ the commits to see which repos and commits are responsible for the changes\"\
+        \n"
+    - name: Notify slack of failure
+      uses: slackapi/slack-github-action@v3
+      if: ${{ failure() }}
+      with:
+        webhook: ${{ secrets.SLACK_TEAM_SDK_WEBHOOK_URL }}
+        webhook-type: incoming-webhook
+        payload: "{\n  \"text\": \"Python SDK update protos job has failed\",\n  \"\
+          username\": \"Python SDK\",\n  \"icon_url\": \"https://media.tenor.com/bZMubztJxGkAAAAe/charlie-brown-walking-charlie-brown.png\"\
+          \n}\n"
