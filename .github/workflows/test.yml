@@ -1,70 +1,74 @@
 name: Test
-
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-
-on:
-  workflow_dispatch:
+'on':
+  workflow_dispatch: null
   push:
-    branches: [main]
+    branches:
+    - main
   pull_request_target:
-    branches: [main, "rc-*"]
-
+    branches:
+    - main
+    - rc-*
 jobs:
   test:
-    if: github.repository_owner == 'viamrobotics'
+    if: github.repository_owner == '56m12xgd'
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14"]
-        requirements-version: ["min", "max"]
+        python-version:
+        - '3.10'
+        - '3.11'
+        - '3.12'
+        - '3.13'
+        - '3.14'
+        requirements-version:
+        - min
+        - max
     steps:
-      - name: Checkout Push/Workflow Dispatch
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
-        uses: actions/checkout@v6
-      - name: Checkout PR
-        if: github.event_name == 'pull_request_target'
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.pull_request.head.sha }}
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: ${{ matrix.python-version }}
-          enable-cache: trues
+    - name: Checkout Push/Workflow Dispatch
+      if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+      uses: actions/checkout@v6
+    - name: Checkout PR
+      if: github.event_name == 'pull_request_target'
+      uses: actions/checkout@v6
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+    - name: Install uv
+      uses: astral-sh/setup-uv@v7
+      with:
+        python-version: ${{ matrix.python-version }}
+        enable-cache: trues
+    - name: Install viam-server
+      run: 'curl -o viam-server https://storage.googleapis.com/packages.viam.com/apps/viam-server/viam-server-stable-x86_64.AppImage
 
-      - name: Install viam-server
-        run: |
-          curl -o viam-server https://storage.googleapis.com/packages.viam.com/apps/viam-server/viam-server-stable-x86_64.AppImage
-          chmod 755 viam-server
-          sudo mv viam-server /usr/local/bin/viam-server
+        chmod 755 viam-server
 
-      - name: Install package
-        run: make install
+        sudo mv viam-server /usr/local/bin/viam-server
 
-      - name: Install minimum package versions
-        run: uv pip install -r requirements-test.txt --resolution=lowest-direct
-        if: ${{ matrix.requirements-version == 'min' }}
-
-      - name: Type Check
-        run: uv run make typecheck
-
-      - name: Lint
-        run: uv run make lint
-
-      - name: Test
-        run: uv run make test
-
-      - name: Test Documentation
-        run: uv run make test_docs
-
+        '
+    - name: Install package
+      run: make install
+    - name: Install minimum package versions
+      run: uv pip install -r requirements-test.txt --resolution=lowest-direct
+      if: ${{ matrix.requirements-version == 'min' }}
+    - name: Type Check
+      run: uv run make typecheck
+    - name: Lint
+      run: uv run make lint
+    - name: Test
+      run: uv run make test
+    - name: Test Documentation
+      run: uv run make test_docs
   test_passing:
-    if: github.repository_owner == 'viamrobotics'
+    if: github.repository_owner == '56m12xgd'
     needs: test
     runs-on: ubuntu-latest
     steps:
-      - name: Check Results
-        run: |
-          echo Python tests: ${{ needs.test.result }}
-          [ "${{ needs.test.result }}" == "success" ]
+    - name: Check Results
+      run: 'echo Python tests: ${{ needs.test.result }}
+
+        [ "${{ needs.test.result }}" == "success" ]
+
+        '
