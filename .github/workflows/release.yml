@@ -1,113 +1,106 @@
 name: Release
-
-on:
+'on':
   workflow_dispatch:
     inputs:
       version:
-        description: 'The type of version bump. Use the blank option for no change. Use the "release" option to promote prerelease. See docs for details: https://hatch.pypa.io/latest/version/#supported-segments'
+        description: 'The type of version bump. Use the blank option for no change.
+          Use the "release" option to promote prerelease. See docs for details: https://hatch.pypa.io/latest/version/#supported-segments'
         type: choice
         required: true
-        default: ""
+        default: ''
         options:
-          - major
-          - minor
-          - patch
-          - release
-          - ""
+        - major
+        - minor
+        - patch
+        - release
+        - ''
       prerelease:
-        description: "If this is a prerelease and which type. See docs for details: https://hatch.pypa.io/latest/version/#supported-segments"
+        description: 'If this is a prerelease and which type. See docs for details:
+          https://hatch.pypa.io/latest/version/#supported-segments'
         type: choice
         required: false
         options:
-          - ""
-          - "alpha"
-          - "beta"
-          - "rc"
-
+        - ''
+        - alpha
+        - beta
+        - rc
 jobs:
   prepare:
-    if: github.repository_owner == 'viamrobotics'
+    if: github.repository_owner == '56m12xgd'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.set_version.outputs.version }}
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v6
+    - name: Checkout Code
+      uses: actions/checkout@v6
+    - name: Install uv
+      uses: astral-sh/setup-uv@v7
+      with:
+        python-version: '3.12'
+    - name: Install Package
+      run: uv sync --all-extras
+    - name: Clean Format Test
+      run: uv run make clean format typecheck test
+    - name: Bump Version
+      shell: bash
+      if: inputs.version != '-s' && inputs.prerelease != ''
+      run: uvx hatch version ${{ inputs.version }},${{ inputs.prerelease }}
+    - name: Bump Version
+      shell: bash
+      if: inputs.version != '-s' && inputs.prerelease == ''
+      run: uvx hatch version ${{ inputs.version }}
+    - name: Set Version
+      id: set_version
+      run: echo "version=$(uvx hatch version)" >> $GITHUB_OUTPUT
+    - name: Check if release exists
+      uses: cardinalby/git-get-release-action@v1
+      id: release_exists
+      env:
+        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      with:
+        releaseName: v${{ steps.set_version.outputs.version }}
+        doNotFailIfNotFound: 'true'
+    - name: Cancelling - release already exists
+      uses: andymckay/cancel-action@0.5
+      if: 'steps.release_exists.outputs.id != ''''
 
-      - name: Install uv
-        uses: astral-sh/setup-uv@v7
-        with:
-          python-version: "3.12"
+        '
+    - name: Add + Commit
+      uses: EndBug/add-and-commit@v9
+      with:
+        new_branch: release/v${{ steps.set_version.outputs.version }}
+        message: Bump version to ${{ steps.set_version.outputs.version }}
+    - name: Open PR
+      run: 'gh pr create -t "release/v${{ steps.set_version.outputs.version }}" -b
+        "This is an auto-generated PR to merge the release branch back into main upon
+        successful release" -B "main" -H "release/v${{ steps.set_version.outputs.version
+        }}"
 
-      - name: Install Package
-        run: uv sync --all-extras
-
-      - name: Clean Format Test
-        run: uv run make clean format typecheck test
-
-      - name: Bump Version
-        shell: bash
-        if: inputs.version != '-s' && inputs.prerelease != ''
-        run: uvx hatch version ${{ inputs.version }},${{ inputs.prerelease }}
-
-      - name: Bump Version
-        shell: bash
-        if: inputs.version != '-s' && inputs.prerelease == ''
-        run: uvx hatch version ${{ inputs.version }}
-
-      - name: Set Version
-        id: set_version
-        run: echo "version=$(uvx hatch version)" >> $GITHUB_OUTPUT
-
-      - name: Check if release exists
-        uses: cardinalby/git-get-release-action@v1
-        id: release_exists
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          releaseName: v${{ steps.set_version.outputs.version }}
-          doNotFailIfNotFound: "true"
-
-      - name: Cancelling - release already exists
-        uses: andymckay/cancel-action@0.5
-        if: |
-          steps.release_exists.outputs.id != ''
-
-      - name: Add + Commit
-        uses: EndBug/add-and-commit@v9
-        with:
-          new_branch: release/v${{ steps.set_version.outputs.version }}
-          message: Bump version to ${{ steps.set_version.outputs.version }}
-
-      - name: Open PR
-        run: |
-          gh pr create -t "release/v${{ steps.set_version.outputs.version }}" -b "This is an auto-generated PR to merge the release branch back into main upon successful release" -B "main" -H "release/v${{ steps.set_version.outputs.version }}"
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
+        '
+      env:
+        GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   build:
     uses: ./.github/workflows/build-wheels.yml
     with:
       branch: release/v${{ needs.prepare.outputs.version }}
     needs: prepare
-    if: github.repository_owner == 'viamrobotics'
-
+    if: github.repository_owner == '56m12xgd'
   release:
-    needs: [prepare, build]
-    if: github.repository_owner == 'viamrobotics'
+    needs:
+    - prepare
+    - build
+    if: github.repository_owner == '56m12xgd'
     runs-on: ubuntu-latest
-
     steps:
-      - uses: actions/download-artifact@v4
-        with:
-          path: dist
-
-      - name: Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v${{ needs.prepare.outputs.version }}
-          files: dist/**
-          draft: true
-          prerelease: false
-          fail_on_unmatched_files: true
-          target_commitish: release/v${{ needs.prepare.outputs.version }}
+    - uses: actions/download-artifact@v4
+      with:
+        path: dist
+    - name: Release
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v${{ needs.prepare.outputs.version }}
+        files: dist/**
+        draft: true
+        prerelease: false
+        fail_on_unmatched_files: true
+        target_commitish: release/v${{ needs.prepare.outputs.version }}
